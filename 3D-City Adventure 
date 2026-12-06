@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>3D City Adventure — Ultimate Edition</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#8fc5e8;font-family:Arial,sans-serif;touch-action:none}canvas{display:block}
+#hud,#speed,#hint,#phonePanel{position:absolute;z-index:3;color:#fff;background:#07121ddd;border:1px solid #ffffff55;border-radius:12px;backdrop-filter:blur(8px)}
+#hud{top:9px;left:9px;padding:9px 12px;font-size:12px;line-height:1.5;max-width:72vw}#hud b{color:#ffd34e;letter-spacing:1px}
+#speed{top:9px;right:9px;padding:10px;font-size:14px}
+#hint{bottom:100px;left:50%;transform:translateX(-50%);padding:8px 12px;font-size:12px;max-width:90vw;text-align:center}
+#controls{position:absolute;bottom:12px;left:0;width:100%;z-index:4;display:flex;justify-content:space-between;padding:0 10px;align-items:end;pointer-events:none}
+.group{display:flex;gap:6px;pointer-events:auto}
+button{background:#152438ed;color:white;border:2px solid #ffffff99;border-radius:12px;padding:10px 12px;font-size:18px;min-width:46px;min-height:46px;touch-action:none;user-select:none}
+button:active{background:#68798a}#action{background:#956600;border-color:#ffe09a;font-size:12px;font-weight:bold;min-width:78px}
+#phoneBtn{position:absolute;right:10px;top:64px;z-index:5;background:#172c43;border-color:#8edcff;font-size:15px}
+#phonePanel{display:none;right:10px;top:115px;width:210px;padding:12px;z-index:6}
+#phonePanel h3{margin:0 0 8px;color:#ffd34e}#phonePanel button{width:100%;margin:4px 0;font-size:13px;min-height:36px}
+#start{position:absolute;inset:0;z-index:10;display:flex;align-items:center;justify-content:center;background:linear-gradient(#071522cc,#071522f2);color:white;text-align:center;padding:18px}
+#startBox{width:100%;max-width:430px;padding:22px;background:#142538;border:1px solid #ffffff55;border-radius:20px}
+#startBox h1{color:#ffd34e;font-size:24px;margin:0 0 8px}.small{font-size:12px;color:#c7d4df;line-height:1.5}
+#play{background:#a66f00;border-color:#ffe09a;font-size:16px;padding:12px 24px}
+@media(max-width:420px){#hud{font-size:10px}button{padding:9px;font-size:16px}#hint{bottom:91px}}
+</style>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+</head>
+<body>
+<div id="hud"><b>3D CITY ADVENTURE</b><br>ULTIMATE EDITION<br>Money: $<span id="money">500</span><br>Mode: <span id="mode">On foot</span><br>Mission: <span id="mission">Find the gold checkpoint</span><br>NPCs: <span id="npcCount">24</span></div>
+<div id="speed">ON FOOT</div><button id="phoneBtn">📱 PHONE</button>
+<div id="phonePanel"><h3>MY PHONE</h3><button id="mapBtn">📍 City map / checkpoint</button><button id="soundBtn">🔊 Sound: ON</button><button id="closePhone">Close phone</button><div class="small">Use the phone while exploring the city.</div></div>
+<div id="hint">Explore the city. Reach the gold ring to earn $100.</div>
+<div id="controls"><div class="group"><button id="left">⬅</button><button id="right">➡</button></div><div class="group"><button id="action">ENTER CAR</button><button id="brake">⬇</button><button id="gas">⬆</button></div></div>
+<div id="start"><div id="startBox"><h1>3D CITY ADVENTURE</h1><h3>ULTIMATE EDITION</h3><p>Explore a larger city with a shopping mall, lake, pedestrians, smartphone and sports car.</p><p class="small">Move: arrow keys or WASD. Jump: SPACE.<br>Near the red car: tap ENTER CAR. Use the phone button for the city map and sound settings.</p><button id="play">START GAME</button></div></div>
+<script type="module">
+import * as THREE from "three";
+const scene=new THREE.Scene();scene.background=new THREE.Color(0x91c7e8);scene.fog=new THREE.Fog(0x91c7e8,180,470);
+const camera=new THREE.PerspectiveCamera(65,innerWidth/innerHeight,.1,900);
+const renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:"high-performance"});
+renderer.setSize(innerWidth,innerHeight);renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));renderer.shadowMap.enabled=true;renderer.shadowMap.type=THREE.PCFSoftShadowMap;renderer.outputColorSpace=THREE.SRGBColorSpace;renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.12;document.body.appendChild(renderer.domElement);
+scene.add(new THREE.HemisphereLight(0xdaf1ff,0x35452e,1.7));
+const sun=new THREE.DirectionalLight(0xffe5c4,2.5);sun.position.set(-80,120,60);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);sun.shadow.camera.left=-190;sun.shadow.camera.right=190;sun.shadow.camera.top=190;sun.shadow.camera.bottom=-190;scene.add(sun);
+scene.add(new THREE.DirectionalLight(0x9fcaff,.55).position.set(60,35,-60));
+const mat=(c,r=.8,m=0)=>new THREE.MeshStandardMaterial({color:c,roughness:r,metalness:m});
+const ground=new THREE.Mesh(new THREE.PlaneGeometry(520,520),mat(0x477b42,1));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;scene.add(ground);
+const roadMat=mat(0x252a30,.95),sideMat=mat(0x999fa2);
+const buildings=[],solidObstacles=[];
+function road(x,z,w,d){let m=new THREE.Mesh(new THREE.BoxGeometry(w,.16,d),roadMat);m.position.set(x,.08,z);m.receiveShadow=true;scene.add(m)}
+for(let i=-200;i<=200;i+=40){road(i,0,15,480);road(0,i,480,15)}
+const dashMat=new THREE.MeshBasicMaterial({color:0xffd34a});
+for(let i=-200;i<=200;i+=40)for(let j=-220;j<=220;j+=14){let a=new THREE.Mesh(new THREE.BoxGeometry(.22,.025,5),dashMat);a.position.set(i,.18,j);scene.add(a);let b=new THREE.Mesh(new THREE.BoxGeometry(5,.025,.22),dashMat);b.position.set(j,.18,i);scene.add(b)}
+function addBuilding(x,z,w,d,h,color){
+ const g=new THREE.Group(),wall=mat(color,.72,.12),glass=mat(0x75b8d8,.2,.55),dark=mat(0x303b45);
+ let body=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),wall);body.position.y=h/2;body.castShadow=true;body.receiveShadow=true;g.add(body);
+ let roof=new THREE.Mesh(new THREE.BoxGeometry(w+.4,.5,d+.4),dark);roof.position.y=h+.25;g.add(roof);
+ for(let y=2.5;y<h-1;y+=3.2){for(let xx=-w/2+1.8;xx<w/2-1;xx+=2.8){let win=new THREE.Mesh(new THREE.BoxGeometry(1.65,1.8,.07),glass);win.position.set(xx,y,d/2+.045);g.add(win);let win2=win.clone();win2.position.z=-d/2-.045;g.add(win2)}}
+ g.position.set(x,0,z);scene.add(g);buildings.push({x,z,hw:w/2+1,hd:d/2+1});solidObstacles.push({x,z,hw:w/2+1,hd:d/2+1});return g;
+}
+// City blocks: mixed-height towers and low-rise neighbourhood buildings
+const colors=[0x657582,0x77858d,0x526775,0x8c9294,0x555e6b,0x777c82,0x485b70,0x9b8e80];
+for(let x=-180;x<=180;x+=40)for(let z=-180;z<=180;z+=40){if(Math.abs(x)<20||Math.abs(z)<20)continue;let h=18+Math.random()*42;addBuilding(x,z,15+Math.random()*4,15+Math.random()*4,h,colors[Math.floor(Math.random()*colors.length)])}
+for(let x=-165;x<=165;x+=40)for(let z=-165;z<=165;z+=80){if(Math.abs(x)>25&&Math.abs(z)>25){let t=new THREE.Group();let trunk=new THREE.Mesh(new THREE.CylinderGeometry(.2,.32,2.4,8),mat(0x65452b));trunk.position.y=1.2;t.add(trunk);let crown=new THREE.Mesh(new THREE.SphereGeometry(1.8,10,8),mat(0x2f713c));crown.position.y=3;t.add(crown);t.position.set(x+10,0,z+10);scene.add(t)}}
+// Large shopping mall with glass facade, visible shop floor and parking
+const mall=new THREE.Group(),mallWall=mat(0x9daeb8,.45,.25),mallGlass=new THREE.MeshPhysicalMaterial({color:0x72c8e8,metalness:.35,roughness:.12,transparent:true,opacity:.62}),mallDark=mat(0x303b45);
+function mallBox(w,h,d,m,x,y,z){let o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;mall.add(o);return o}
+mallBox(42,1,30,mallDark,0,.5,0);mallBox(42,12,1,mallWall,0,6,-15);mallBox(1,12,30,mallWall,-21,6,0);mallBox(1,12,30,mallWall,21,6,0);mallBox(42,12,1,mallWall,0,6,15);
+mallBox(40,1,29,mat(0xadb8bd),0,12.5,0);
+mallBox(13,9,.25,mallGlass,-13,5.5,15.55);mallBox(13,9,.25,mallGlass,13,5.5,15.55);
+mallBox(8,9,.3,mallDark,0,5.5,15.5);mallBox(7,8,.2,mallGlass,0,4.5,15.7);
+for(let x=-16;x<=16;x+=8){mallBox(3,3,.5,mat(0xe8e4d8),x,2,-7);mallBox(3,3,.5,mat(0xe8e4d8),x,2,2)}
+for(let x=-16;x<=16;x+=8){mallBox(3,.2,3,mat(0x4e6f83),x,3.6,-7);mallBox(3,.2,3,mat(0x4e6f83),x,3.6,2)}
+const sign=new THREE.Mesh(new THREE.BoxGeometry(15,2,.4),mat(0x153c5a,.3,.3));sign.position.set(0,13.5,15.8);mall.add(sign);
+mall.position.set(80,0,-80);scene.add(mall);
+// Mall collision walls leave a central front doorway; interior is walkable.
+solidObstacles.push({x:80,z:-95,hw:21,hd:1.2},{x:59,z:-80,hw:1.2,hd:15},{x:101,z:-80,hw:1.2,hd:15},{x:72,z:-65,hw:8,hd:1.2},{x:88,z:-65,hw:8,hd:1.2});
+const parkingMat=mat(0x353b40);let parking=new THREE.Mesh(new THREE.BoxGeometry(62,.12,35),parkingMat);parking.position.set(80,.07,-119);scene.add(parking);
+for(let i=0;i<12;i++){let line=new THREE.Mesh(new THREE.BoxGeometry(.15,.03,7),new THREE.MeshBasicMaterial({color:0xf5f5f5}));line.position.set(53+i*5,.15,-119);scene.add(line)}
+// Broad lake and animated water surface
+const waterMat=new THREE.MeshPhysicalMaterial({color:0x168fc2,metalness:.25,roughness:.18,transparent:true,opacity:.86,clearcoat:1,clearcoatRoughness:.08});
+const water=new THREE.Mesh(new THREE.PlaneGeometry(125,90,50,36),waterMat);water.rotation.x=-Math.PI/2;water.position.set(-105,.16,105);scene.add(water);
+const waterPositions=water.geometry.attributes.position;const baseWater=Float32Array.from(waterPositions.array);
+const shore=new THREE.Mesh(new THREE.RingGeometry(45,64,64),mat(0x9a9b72));shore.rotation.x=-Math.PI/2;shore.scale.set(1.25,.9,1);shore.position.set(-105,.11,105);scene.add(shore);
+// Pool near the mall
+const pool=new THREE.Mesh(new THREE.BoxGeometry(28,.35,14),waterMat);pool.position.set(80,.35,-145);scene.add(pool);
+const poolEdge=new THREE.Mesh(new THREE.BoxGeometry(32,.5,18),mat(0xc6c8c5));poolEdge.position.set(80,.1,-145);scene.add(poolEdge);poolEdge.position.y=.08;
+// streetlights
+for(let i=-180;i<=180;i+=40){for(const z of [-12,12]){let pole=new THREE.Mesh(new THREE.CylinderGeometry(.09,.14,6.5,8),mat(0x343b42,.4,.6));pole.position.set(i+8,3.25,z);pole.castShadow=true;scene.add(pole);let lamp=new THREE.Mesh(new THREE.BoxGeometry(.8,.18,.5),new THREE.MeshStandardMaterial({color:0xffe7a0,emissive:0x332000}));lamp.position.set(i+8,6.5,z);scene.add(lamp)}}
+// Player and simple articulated NPC characters
+function human(color=0x263f78,skinColor=0x8b593c){
+ let root=new THREE.Group(),shirt=mat(color),skin=mat(skinColor),pants=mat(0x27303a),shoe=mat(0x17191d),hair=mat(0x171411);
+ const add=(geo,m,x,y,z,parent=root)=>{let o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;o.receiveShadow=true;parent.add(o);return o};
+ add(new THREE.CapsuleGeometry(.34,.5,4,8),shirt,0,1.4,0);add(new THREE.SphereGeometry(.24,14,12),skin,0,2.1,0);add(new THREE.SphereGeometry(.25,12,8,0,Math.PI*2,0,Math.PI*.5),hair,0,2.17,0);
+ const arms=[],legs=[];for(const s of [-1,1]){let a=new THREE.Group();a.position.set(s*.39,1.7,0);root.add(a);add(new THREE.CapsuleGeometry(.1,.48,4,7),shirt,0,-.3,0,a);add(new THREE.SphereGeometry(.09,8,8),skin,0,-.58,0,a);arms.push(a);
+ let l=new THREE.Group();l.position.set(s*.18,1.05,0);root.add(l);add(new THREE.CapsuleGeometry(.13,.48,4,7),pants,0,-.32,0,l);add(new THREE.BoxGeometry(.27,.14,.4),shoe,0,-.67,.07,l);legs.push(l)}
+ root.userData={arms,legs};return root;
+}
+const player=human();player.position.set(0,0,13);scene.add(player);let angle=Math.PI,walk=0,playerY=0,jumpV=0;
+const npcs=[],spots=[[-8,9],[8,9],[-8,-9],[8,-9],[-48,9],[-32,-9],[48,9],[32,-9],[-88,9],[88,-9],[9,48],[-9,88],[48,48],[-48,-48],[88,48],[-88,-48],[125,25],[-125,30],[30,125],[-30,-125],[110,-30],[-110,-30],[150,90],[-150,-90]];
+for(let i=0;i<spots.length;i++){let n=human([0x243f76,0x8d2929,0x2d6548,0x444b56,0xb38a28,0xeeeeee,0x533b72][i%7],[0x8b593c,0x6e422f,0xb77b55,0x9a6548][i%4]);n.position.set(spots[i][0],0,spots[i][1]);scene.add(n);let a=Math.random()*Math.PI*2;npcs.push({mesh:n,dir:new THREE.Vector3(Math.sin(a),0,Math.cos(a)),speed:.8+Math.random()*.6,phase:Math.random()*6,state:"walk",timer:2+Math.random()*5})}
+document.getElementById("npcCount").textContent=npcs.length;
+// Sports car
+const car=new THREE.Group(),red=mat(0xc90024,.25,.6),black=mat(0x101216),glass=mat(0x152b3d,.15,.4);
+function cp(geo,m,x,y,z){let o=new THREE.Mesh(geo,m);o.position.set(x,y,z);o.castShadow=true;car.add(o);return o}
+cp(new THREE.BoxGeometry(2.35,.72,4.6),red,0,.82,0);cp(new THREE.BoxGeometry(1.8,.82,2.15),glass,0,1.48,-.35);cp(new THREE.BoxGeometry(1.72,.12,1.35),red,0,1.91,-.35);
+const wheels=[];for(let x of [-1.2,1.2])for(let z of [-1.48,1.48]){let w=cp(new THREE.CylinderGeometry(.43,.43,.32,20),black,x,.46,z);w.rotation.z=Math.PI/2;wheels.push(w)}
+car.position.set(0,0,20);scene.add(car);
+const ring=new THREE.Mesh(new THREE.TorusGeometry(3.1,.3,14,48),new THREE.MeshStandardMaterial({color:0xffd000,emissive:0x8a5d00,emissiveIntensity:1.2}));ring.rotation.x=Math.PI/2;scene.add(ring);const beacon=new THREE.PointLight(0xffc400,3,18);beacon.position.y=2;ring.add(beacon);
+const roads=[-160,-120,-80,-40,0,40,80,120,160];function moveRing(){let x=roads[Math.floor(Math.random()*roads.length)],z=roads[Math.floor(Math.random()*roads.length)];ring.position.set(x,.8,z)}moveRing();
+function collision(x,z,r=1){if(Math.abs(x)>235||Math.abs(z)>235)return true;for(const b of solidObstacles)if(Math.abs(x-b.x)<b.hw+r&&Math.abs(z-b.z)<b.hd+r)return true;return false}
+const input={gas:false,brake:false,left:false,right:false,jump:false};function bind(id,k){let e=document.getElementById(id);let down=v=>{v.preventDefault();input[k]=true};let up=v=>{v.preventDefault();input[k]=false};e.addEventListener("pointerdown",down);e.addEventListener("pointerup",up);e.addEventListener("pointercancel",up);e.addEventListener("lostpointercapture",()=>input[k]=false)}
+bind("gas","gas");bind("brake","brake");bind("left","left");bind("right","right");
+const keys={ArrowUp:"gas",w:"gas",W:"gas",ArrowDown:"brake",s:"brake",S:"brake",ArrowLeft:"left",a:"left",A:"left",ArrowRight:"right",d:"right",D:"right"," ":"jump"};
+addEventListener("keydown",e=>{if(keys[e.key]){input[keys[e.key]]=true;e.preventDefault()}});addEventListener("keyup",e=>{if(keys[e.key])input[keys[e.key]]=false});addEventListener("blur",()=>Object.keys(input).forEach(k=>input[k]=false));
+let onFoot=true,speed=0,money=500,missions=0,started=false,soundOn=true;const clock=new THREE.Clock();
+function modeUI(){document.getElementById("mode").textContent=onFoot?"On foot":"Driving";document.getElementById("action").textContent=onFoot?"ENTER CAR":"EXIT CAR";document.getElementById("speed").textContent=onFoot?"ON FOOT":Math.round(Math.abs(speed)*5)+" KM/H"}
+document.getElementById("action").onclick=()=>{if(onFoot){if(Math.hypot(player.position.x-car.position.x,player.position.z-car.position.z)<7){onFoot=false;player.visible=false;speed=0}else document.getElementById("hint").textContent="Move closer to the red car."}else{onFoot=true;player.visible=true;let off=new THREE.Vector3(3,0,0).applyAxisAngle(new THREE.Vector3(0,1,0),car.rotation.y);player.position.set(car.position.x+off.x,0,car.position.z+off.z);angle=car.rotation.y;speed=0}modeUI()};
+const phone=document.getElementById("phonePanel");document.getElementById("phoneBtn").onclick=()=>phone.style.display=phone.style.display==="block"?"none":"block";document.getElementById("closePhone").onclick=()=>phone.style.display="none";
+document.getElementById("mapBtn").onclick=()=>{document.getElementById("hint").textContent="Gold checkpoint: "+Math.round(ring.position.x)+", "+Math.round(ring.position.z);phone.style.display="none"};
+// Browser-generated city ambience: no external audio files required.
+let audioCtx=null,master=null;function startAudio(){if(audioCtx)return;audioCtx=new (window.AudioContext||window.webkitAudioContext)();master=audioCtx.createGain();master.gain.value=soundOn?.035:0;master.connect(audioCtx.destination);
+ const osc=audioCtx.createOscillator(),gain=audioCtx.createGain();osc.type="sawtooth";osc.frequency.value=58;gain.gain.value=.12;osc.connect(gain);gain.connect(master);osc.start();
+ const buffer=audioCtx.createBuffer(1,audioCtx.sampleRate*2,audioCtx.sampleRate),data=buffer.getChannelData(0);for(let i=0;i<data.length;i++)data[i]=(Math.random()*2-1)*.12;const noise=audioCtx.createBufferSource();noise.buffer=buffer;noise.loop=true;const filter=audioCtx.createBiquadFilter();filter.type="lowpass";filter.frequency.value=420;const ng=audioCtx.createGain();ng.gain.value=.12;noise.connect(filter);filter.connect(ng);ng.connect(master);noise.start();
+}
+function beep(){if(!audioCtx||!soundOn)return;let o=audioCtx.createOscillator(),g=audioCtx.createGain();o.frequency.value=520;g.gain.setValueAtTime(.08,audioCtx.currentTime);g.gain.exponentialRampToValueAtTime(.001,audioCtx.currentTime+.22);o.connect(g);g.connect(master);o.start();o.stop(audioCtx.currentTime+.23)}
+document.getElementById("soundBtn").onclick=()=>{soundOn=!soundOn;document.getElementById("soundBtn").textContent="🔊 Sound: "+(soundOn?"ON":"OFF");if(master)master.gain.value=soundOn?.035:0};
+function animateNPCs(dt){for(let i=0;i<npcs.length;i++){let n=npcs[i],p=n.mesh.position;
+ // Pedestrian avoidance: steer away from the player, car, buildings and nearby pedestrians.
+ let avoid=new THREE.Vector3();for(let j=0;j<npcs.length;j++){if(i===j)continue;let d=p.distanceTo(npcs[j].mesh.position);if(d>0&&d<2.3){let away=new THREE.Vector3().subVectors(p,npcs[j].mesh.position);away.y=0;avoid.add(away.normalize().multiplyScalar((2.3-d)/2.3))}}
+ for(const obj of [player,car]){if((obj===player&&!onFoot)|| (obj===car&&onFoot))continue;let d=p.distanceTo(obj.position);if(d>0&&d<3.2){let away=new THREE.Vector3().subVectors(p,obj.position);away.y=0;avoid.add(away.normalize().multiplyScalar((3.2-d)/3.2))}}
+ if(avoid.lengthSq()>.01){n.dir.add(avoid.multiplyScalar(dt*2.4)).normalize();n.state="avoid";n.timer=.7}
+ n.timer-=dt;if(n.timer<=0&&n.state==="avoid"){n.state="walk";n.timer=2+Math.random()*4}
+ let nx=p.x+n.dir.x*n.speed*dt,nz=p.z+n.dir.z*n.speed*dt;if(collision(nx,nz,.55)||Math.abs(nx)>220||Math.abs(nz)>220){n.dir.multiplyScalar(-1)}else{p.x=nx;p.z=nz}
+ n.mesh.rotation.y=Math.atan2(n.dir.x,n.dir.z);n.phase+=dt*(n.state==="avoid"?7:5);let sw=Math.sin(n.phase)*.38;n.mesh.userData.legs[0].rotation.x=sw;n.mesh.userData.legs[1].rotation.x=-sw;n.mesh.userData.arms[0].rotation.x=-sw*.6;n.mesh.userData.arms[1].rotation.x=sw*.6;
+ }}
+function animate(){requestAnimationFrame(animate);let dt=Math.min(clock.getDelta(),.05),t=clock.elapsedTime;
+ const pos=waterPositions;for(let i=0;i<pos.count;i++){let x=baseWater[i*3],y=baseWater[i*3+1];pos.setZ(i,baseWater[i*3+2]+Math.sin(x*.12+t*1.7)*.13+Math.cos(y*.16+t*1.25)*.1)}pos.needsUpdate=true;water.geometry.computeVertexNormals();
+ if(started){animateNPCs(dt);
+ if(onFoot){let f=(input.gas?1:0)-(input.brake?1:0),s=(input.left?1:0)-(input.right?1:0);if(f){angle+=s*2.2*dt*(f>0?1:-1);let nx=player.position.x+Math.sin(angle)*f*5.3*dt,nz=player.position.z+Math.cos(angle)*f*5.3*dt;if(!collision(nx,nz,.65)){player.position.x=nx;player.position.z=nz}walk+=dt*9}else if(s)angle+=s*2.2*dt;
+ if(input.jump&&playerY<=.001)jumpV=5.2;jumpV-=13*dt;playerY=Math.max(0,playerY+jumpV*dt);if(playerY===0)jumpV=0;player.position.y=playerY;player.rotation.y=angle;let sw=Math.sin(walk)*.55;player.userData.legs[0].rotation.x=sw;player.userData.legs[1].rotation.x=-sw;player.userData.arms[0].rotation.x=-sw*.7;player.userData.arms[1].rotation.x=sw*.7;
+ }else{if(input.gas)speed=Math.min(speed+16*dt,31);else if(input.brake)speed=Math.max(speed-23*dt,-10);else speed*=Math.pow(.965,dt*60);let turn=Math.min(Math.abs(speed)/5,1);if(input.left)car.rotation.y+=1.7*dt*turn*(speed>=0?1:-1);if(input.right)car.rotation.y-=1.7*dt*turn*(speed>=0?1:-1);let travel=speed*dt,steps=Math.max(1,Math.ceil(Math.abs(travel)/.25));for(let i=0;i<steps;i++){let nx=car.position.x+Math.sin(car.rotation.y)*travel/steps,nz=car.position.z+Math.cos(car.rotation.y)*travel/steps;if(collision(nx,nz,1.3)){speed*=-.18;break}car.position.x=nx;car.position.z=nz}wheels.forEach(w=>w.rotation.x+=speed*dt*2.5)}
+ ring.rotation.z+=dt;ring.position.y=.8+Math.sin(t*2)*.2;let target=onFoot?player.position:car.position;if(Math.hypot(target.x-ring.position.x,target.z-ring.position.z)<4.5){money+=100;missions++;document.getElementById("money").textContent=money;document.getElementById("mission").textContent="Checkpoints reached: "+missions;moveRing();beep()}
+ let a=onFoot?angle:car.rotation.y,d=onFoot?8:11,h=onFoot?5:7;camera.position.lerp(new THREE.Vector3(target.x-Math.sin(a)*d,h,target.z-Math.cos(a)*d),1-Math.pow(.001,dt));camera.lookAt(target.x,target.y+1.3,target.z);
+ if(onFoot&&Math.hypot(player.position.x-car.position.x,player.position.z-car.position.z)<7)document.getElementById("hint").textContent="You're near your car. Tap ENTER CAR.";else if(Math.hypot(target.x-80,target.z+80)<24)document.getElementById("hint").textContent="Shopping mall: enter through the front glass entrance.";else document.getElementById("hint").textContent="Explore the city. Reach the gold ring to earn $100.";
+ document.getElementById("speed").textContent=onFoot?"ON FOOT":Math.round(Math.abs(speed)*5)+" KM/H";
+ }renderer.render(scene,camera)}
+animate();
+document.getElementById("play").onclick=()=>{started=true;document.getElementById("start").style.display="none";startAudio();if(audioCtx&&audioCtx.state==="suspended")audioCtx.resume();modeUI()};
+addEventListener("resize",()=>{camera.aspect=innerWidth/innerHeight;camera.updateProjectionMatrix();renderer.setSize(innerWidth,innerHeight)});
+modeUI();
+</script></body></html>
