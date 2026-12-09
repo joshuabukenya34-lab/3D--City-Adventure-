@@ -6,7 +6,7 @@
 <title>3D City Adventure — Ultimate Edition</title>
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#8fc5e8;font-family:Arial,sans-serif;touch-action:none}canvas{display:block}
-#hud,#speed,#hint,#phonePanel{position:absolute;z-index:3;color:#fff;background:#07121ddd;border:1px solid #ffffff55;border-radius:12px;backdrop-filter:blur(8px)}
+#hud,#speed,#hint,#phone Panel{position:absolute;z-index:3;color:#fff;background:#07121ddd;border:1px solid #ffffff55;border-radius:12px;backdrop-filter:blur(8px)}
 #hud{top:9px;left:9px;padding:9px 12px;font-size:12px;line-height:1.5;max-width:72vw}#hud b{color:#ffd34e;letter-spacing:1px}
 #speed{top:9px;right:9px;padding:10px;font-size:14px}
 #hint{bottom:100px;left:50%;transform:translateX(-50%);padding:8px 12px;font-size:12px;max-width:90vw;text-align:center}
